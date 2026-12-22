@@ -187,23 +187,20 @@ class UnitTestReportGenerator:
         print("\n🔍 Extracting function names from test script...")
         
         source_file = f"{self.environment_name}.tst"
-        copy_file = f"{self.environment_name}_copy.tst"
         function_names = []
         
         try:
-            # Create a working copy to avoid conflicts
-            with open(source_file, 'r', encoding='utf-8', errors='ignore') as source:
-                with open(copy_file, 'w', encoding='utf-8') as copy:
-                    content = source.read()
-                    copy.write(content)
-            
-            # Extract function names using regex
-            with open(copy_file, 'r', encoding='utf-8', errors='ignore') as file:
+            # Read the script directly (read-only) with strict UTF-8: a working
+            # copy is not needed, and errors='ignore' silently dropped bytes.
+            with open(source_file, 'r', encoding='utf-8') as file:
                 for line in file:
                     # Look for subprogram definitions
                     match = re.search(r'\s*-- Subprogram:\s*(\S+)', line, re.IGNORECASE)
                     if match:
                         function_name = match.group(1)
+                        if function_name in function_names:
+                            print(f"   Skipped duplicate function: {function_name}")
+                            continue
                         function_names.append(function_name)
                         print(f"   Found function: {function_name}")
             
@@ -212,6 +209,9 @@ class UnitTestReportGenerator:
             
         except FileNotFoundError:
             print(f"❌ Error: Test script file '{source_file}' not found")
+            sys.exit(1)
+        except UnicodeDecodeError as e:
+            print(f"❌ Error: '{source_file}' is not valid UTF-8 ({e}); nothing was generated")
             sys.exit(1)
         except Exception as e:
             print(f"❌ Error extracting function names: {e}")
@@ -283,9 +283,9 @@ class UnitTestReportGenerator:
     
     def _cleanup_temporary_files(self) -> None:
         """Clean up temporary files created during processing."""
-        temp_files = [
-            f"{self.environment_name}_copy.tst"
-        ]
+        # The tool no longer writes <env>_copy.tst, so it must not delete a
+        # file of that name: it may be the user's own (issue #2).
+        temp_files: List[str] = []
         
         for temp_file in temp_files:
             try:
